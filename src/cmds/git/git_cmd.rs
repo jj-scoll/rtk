@@ -4375,12 +4375,12 @@ fn filter_branch_output(output: &str) -> String {
             }
         }
     }
-    for head in &remote_heads {
-        result.push(format!("  {}", head));
-    }
-
+    // A listing of only the alias (`git branch -a --list '*HEAD*'`) is git's own: print it as is.
     if result.is_empty() {
         return output.to_string();
+    }
+    for head in &remote_heads {
+        result.push(format!("  {}", head));
     }
     result.iter().map(|line| format!("{line}\n")).collect()
 }
