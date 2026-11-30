@@ -3,7 +3,7 @@
 //! Replaces verbose `--output table`/`text` with JSON, then compresses.
 //! Specialized filters for high-frequency commands (STS, S3, EC2, ECS, RDS, CloudFormation).
 
-use crate::core::arg_tokenizer::{self, Dialect, TokenKind, ValueSpec};
+use crate::core::arg_tokenizer::{self, Dialect, Flag, Grammar, TokenKind, ValueSpec};
 use crate::core::guard::never_worse;
 use crate::core::shell::display_args;
 use crate::core::stream::{CaptureResult, exec_capture};
@@ -47,23 +47,20 @@ impl FilterResult {
 }
 
 /// AWS CLI global options that take a value (`aws help` → GLOBAL OPTIONS).
-fn global_takes_value(kind: TokenKind, name: &str) -> Option<ValueSpec> {
-    (kind == TokenKind::Long
-        && matches!(
-            name,
-            "profile"
-                | "region"
-                | "output"
-                | "query"
-                | "endpoint-url"
-                | "color"
-                | "ca-bundle"
-                | "cli-read-timeout"
-                | "cli-connect-timeout"
-                | "cli-binary-format"
-        ))
-    .then(ValueSpec::value)
-}
+const GLOBAL_FLAGS: &[Flag] = &[
+    Flag::long("profile").takes(ValueSpec::value()),
+    Flag::long("region").takes(ValueSpec::value()),
+    Flag::long("output").takes(ValueSpec::value()),
+    Flag::long("query").takes(ValueSpec::value()),
+    Flag::long("endpoint-url").takes(ValueSpec::value()),
+    Flag::long("color").takes(ValueSpec::value()),
+    Flag::long("ca-bundle").takes(ValueSpec::value()),
+    Flag::long("cli-read-timeout").takes(ValueSpec::value()),
+    Flag::long("cli-connect-timeout").takes(ValueSpec::value()),
+    Flag::long("cli-binary-format").takes(ValueSpec::value()),
+];
+
+const GLOBAL_GRAMMAR: Grammar = Grammar::new(Dialect::Posix, &[GLOBAL_FLAGS]);
 
 /// Splits `aws [global options] <service> <rest>` into the service and its
 /// arguments. The AWS CLI accepts global options anywhere on the line, so the
@@ -71,7 +68,7 @@ fn global_takes_value(kind: TokenKind, name: &str) -> Option<ValueSpec> {
 /// handler already passes trailing arguments through. `None` when there is no
 /// service to route on (`--version`, a bare global option, a leading `--`).
 fn split_service(args: &[String]) -> Option<(String, Vec<String>)> {
-    let tokens = arg_tokenizer::tokenize_grammar(args, &global_takes_value, Dialect::Posix);
+    let tokens = arg_tokenizer::tokenize_grammar(args, &GLOBAL_GRAMMAR);
     let idx = tokens.iter().find_map(|token| match token.kind {
         TokenKind::DashDash => Some(None),
         TokenKind::Positional if token.is_free_positional() => Some(Some(token.source_index)),
