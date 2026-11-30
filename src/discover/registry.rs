@@ -2569,7 +2569,7 @@ fn rewrite_segment_inner(
         // was excluded, which re-testing the wrapped form would defeat (#2768).
         if rewritten.is_some()
             || !is_routable_wrapper(trimmed)
-            || is_excluded(ENV_PREFIX.replace(rest, "").trim(), excluded)
+            || is_excluded(split_env_prefix(rest).1, excluded)
             || shell_wrapper_script_opts_out(rest, excluded, 0)
         {
             return rewritten;
