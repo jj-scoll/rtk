@@ -1,6 +1,6 @@
 [filters.nix]
 description = "Compact nix flake check / nix build output - drop progress lines, keep errors, hashes and store paths"
-match_command = "^nix\\s+(flake\\s+check|build)(\\s|$|[;|&()<>])"
+match_command = "^nix\\s+(flake\\s+check(\\s|$|[;|&()<>])|build(\\s+-\\S+)*\\s+[./])"
 strip_ansi = true
 filter_stderr = true
 strip_lines_matching = [

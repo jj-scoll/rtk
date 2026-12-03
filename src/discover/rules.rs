@@ -1147,7 +1147,7 @@ pub const RULES: &[RtkRule] = &[
         ..RtkRule::DEFAULT
     },
     RtkRule {
-        pattern: r"^nix\s+(?:flake\s+check|build)(?:\s|$|[;|&()<>])",
+        pattern: r"^nix\s+(?:flake\s+check(?:\s|$|[;|&()<>])|build(?:\s+-\S+)*\s+[./])",
         rtk_cmd: "rtk nix",
         rewrite_prefixes: &["nix"],
         category: "Infra",
