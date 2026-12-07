@@ -1942,8 +1942,9 @@ const PROCESS_WRAPPERS: &[ProcessWrapper] = &[
         command_opts: &[],
         pair_opts: &[],
     },
-    // `nix develop` and `nix shell`, from `nix develop --help` and `nix shell
-    // --help` (nix 2.34.9). `-i`/`--ignore-env` is left out on purpose: it
+    // `nix develop`, from `nix develop --help` (nix 2.34.9). `nix shell` is in
+    // MATCH_ONLY_WRAPPERS: upstream pins that `nix shell … -c cargo build` is
+    // not rewritten, but a deny rule must still see the inner command. `-i`/`--ignore-env` is left out on purpose: it
     // empties PATH, so `rtk` would not resolve inside the shell, and an option
     // missing here leaves the line untouched. `nix run` and `nix-shell --run`
     // are not wrappers: the first names its program as an installable, the
@@ -2016,6 +2017,39 @@ const PROCESS_WRAPPERS: &[ProcessWrapper] = &[
             "--redirect",
         ],
     },
+];
+
+/// Wrappers a permission rule looks past but the rewrite does not go through.
+///
+/// `stdbuf` exists to make the wrapped command emit output incrementally, and
+/// routing through rtk buffers that output until the child exits, so it is
+/// never rewritten — but `stdbuf -oL git push` is still `git push` to a deny
+/// rule. A bare `xargs` is the same: it runs the command it is given, and the
+/// option-less form is the one Claude Code matches past. Any option makes the
+/// grammar below give up, which is what keeps `xargs -I{} …` out.
+const MATCH_ONLY_WRAPPERS: &[ProcessWrapper] = &[
+    ProcessWrapper {
+        name: "stdbuf",
+        subcommand: None,
+        value_opts: &["-i", "-o", "-e", "--input", "--output", "--error"],
+        flag_opts: &[],
+        attached_opts: &["-i", "-o", "-e"],
+        positionals: 0,
+        numeric_opts: false,
+        command_opts: &[],
+        pair_opts: &[],
+    },
+    ProcessWrapper {
+        name: "xargs",
+        subcommand: None,
+        value_opts: &[],
+        flag_opts: &[],
+        attached_opts: &[],
+        positionals: 0,
+        numeric_opts: false,
+        command_opts: &[],
+        pair_opts: &[],
+    },
     ProcessWrapper {
         name: "nix",
         subcommand: Some("shell"),
@@ -2075,39 +2109,6 @@ const PROCESS_WRAPPERS: &[ProcessWrapper] = &[
             "-s",
             "--option",
         ],
-    },
-];
-
-/// Wrappers a permission rule looks past but the rewrite does not go through.
-///
-/// `stdbuf` exists to make the wrapped command emit output incrementally, and
-/// routing through rtk buffers that output until the child exits, so it is
-/// never rewritten — but `stdbuf -oL git push` is still `git push` to a deny
-/// rule. A bare `xargs` is the same: it runs the command it is given, and the
-/// option-less form is the one Claude Code matches past. Any option makes the
-/// grammar below give up, which is what keeps `xargs -I{} …` out.
-const MATCH_ONLY_WRAPPERS: &[ProcessWrapper] = &[
-    ProcessWrapper {
-        name: "stdbuf",
-        subcommand: None,
-        value_opts: &["-i", "-o", "-e", "--input", "--output", "--error"],
-        flag_opts: &[],
-        attached_opts: &["-i", "-o", "-e"],
-        positionals: 0,
-        numeric_opts: false,
-        command_opts: &[],
-        pair_opts: &[],
-    },
-    ProcessWrapper {
-        name: "xargs",
-        subcommand: None,
-        value_opts: &[],
-        flag_opts: &[],
-        attached_opts: &[],
-        positionals: 0,
-        numeric_opts: false,
-        command_opts: &[],
-        pair_opts: &[],
     },
 ];
 
@@ -2873,8 +2874,8 @@ fn strip_wrapper_prefix_from_any<'a>(
 /// command behind it, plus the two wrappers RTK looks through without
 /// rewriting through. The rewrite also looks through a user's
 /// `transparent_prefixes`, which the host does not strip and neither does
-/// this. `uv run` and `nix develop|shell -c` are in the wrapper table, so they
-/// are peeled here too, which can only make a verdict stricter.
+/// this. `uv run` and `nix develop -c` are in the wrapper table, and `nix shell -c`
+/// in the match-only one, so they are peeled here too, which can only make a verdict stricter.
 ///
 /// The line is drawn at the shell: anything that only runs the next word as
 /// the command is peeled, which also takes in `env`, `exec` and `nocorrect`
@@ -6977,14 +6978,6 @@ mod tests {
                 "nix develop --max-jobs 4 --accept-flake-config -c rtk cargo test",
             ),
             (
-                "nix shell nixpkgs#cargo nixpkgs#rustc -c cargo build --release",
-                "nix shell nixpkgs#cargo nixpkgs#rustc -c rtk cargo build --release",
-            ),
-            (
-                "nix shell nixpkgs#cargo nixpkgs#clippy --command cargo clippy --all-targets",
-                "nix shell nixpkgs#cargo nixpkgs#clippy --command rtk cargo clippy --all-targets",
-            ),
-            (
                 "nix develop -c go test ./... -- -run X",
                 "nix develop -c rtk go test ./... -- -run X",
             ),
@@ -7028,6 +7021,7 @@ mod tests {
             "nix develop .#ci",
             "nix develop -c",
             "nix shell nixpkgs#hello",
+            "nix shell nixpkgs#cargo nixpkgs#rustc -c cargo build --release",
             "nix develop -c some-unfiltered-tool --flag",
             "nix develop --unknown-flag -c go test",
             "nix develop -- -c go test",
