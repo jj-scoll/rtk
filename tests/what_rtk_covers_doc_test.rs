@@ -225,7 +225,6 @@ const UNDOCUMENTED: &[&str] = &[
     "gem",
     "journalctl",
     "jq",
-    "nix",
     "nx",
     "podman",
     "semgrep",
